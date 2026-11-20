@@ -193,5 +193,6 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     dateAndTimeFormat: siteData.dateAndTimeFormat || seedSiteData.dateAndTimeFormat,
     metaSiteTitle: siteData.metaSiteTitle,
     metaSiteDescription: siteData.metaSiteDescription,
+    barStyle: (siteData.barStyle as "PARTIAL" | "FULL") || "PARTIAL",
   };
 }

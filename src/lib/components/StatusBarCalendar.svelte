@@ -64,6 +64,8 @@
   const colorDegraded = $derived(page.data.siteStatusColors?.DEGRADED || "#eab308");
   const colorMaintenance = $derived(page.data.siteStatusColors?.MAINTENANCE || "#3b82f6");
   const gap = 0;
+  // FULL: color the whole bar by worst status; PARTIAL: stacked proportional (default)
+  const barStyle = $derived(page.data.barStyle || "PARTIAL");
 
   // Track hovered index separately for efficient redraw
   let hoveredIndex = $state<number | null>(null);
@@ -182,51 +184,50 @@
         continue;
       }
 
-      // Stacked bar: draw from bottom to top
-      // Order: maintenance (bottom) -> down -> degraded -> up (top)
-      let currentY = yOffset + scaledBarHeight;
-      const minHeightPercent = 0.05; // 5% minimum height for visibility
+      if (barStyle === "FULL") {
+        // FULL mode: solid bar colored by worst status (DOWN > DEGRADED > MAINTENANCE > UP)
+        let worstColor = colorUp;
+        if (barItem.countOfDown > 0) worstColor = colorDown;
+        else if (barItem.countOfDegraded > 0) worstColor = colorDegraded;
+        else if (barItem.countOfMaintenance > 0) worstColor = colorMaintenance;
+        ctx.fillStyle = worstColor;
+        ctx.fillRect(x, yOffset, roundedBarWidth, scaledBarHeight);
+      } else {
+        // PARTIAL (default): stacked bar proportional to each status
+        // Order: maintenance (bottom) -> down -> degraded -> up (top)
+        let currentY = yOffset + scaledBarHeight;
+        const minHeightPercent = 0.05; // 5% minimum height for visibility
 
-      // Helper to calculate segment height with minimum 5% visibility
-      const getSegmentHeight = (count: number): number => {
-        if (count === 0) return 0;
-        return Math.max(minHeightPercent * scaledBarHeight, Math.round((count / total) * scaledBarHeight));
-      };
+        const getSegmentHeight = (count: number): number => {
+          if (count === 0) return 0;
+          return Math.max(minHeightPercent * scaledBarHeight, Math.round((count / total) * scaledBarHeight));
+        };
 
-      // Calculate heights in reverse priority order (UP gets remaining)
-      const maintenanceHeight = getSegmentHeight(barItem.countOfMaintenance);
-      const downHeight = getSegmentHeight(barItem.countOfDown);
-      const degradedHeight = getSegmentHeight(barItem.countOfDegraded);
+        const maintenanceHeight = getSegmentHeight(barItem.countOfMaintenance);
+        const downHeight = getSegmentHeight(barItem.countOfDown);
+        const degradedHeight = getSegmentHeight(barItem.countOfDegraded);
+        const usedHeight = maintenanceHeight + downHeight + degradedHeight;
+        const upHeight = barItem.countOfUp > 0 ? Math.max(0, scaledBarHeight - usedHeight) : 0;
 
-      // Up fills the remaining space (back-calculated)
-      const usedHeight = maintenanceHeight + downHeight + degradedHeight;
-      const upHeight = barItem.countOfUp > 0 ? Math.max(0, scaledBarHeight - usedHeight) : 0;
-
-      // Draw maintenance (blue) at bottom
-      if (maintenanceHeight > 0) {
-        currentY -= maintenanceHeight;
-        ctx.fillStyle = colorMaintenance;
-        ctx.fillRect(x, currentY, roundedBarWidth, maintenanceHeight);
-      }
-
-      // Draw down (red)
-      if (downHeight > 0) {
-        currentY -= downHeight;
-        ctx.fillStyle = colorDown;
-        ctx.fillRect(x, currentY, roundedBarWidth, downHeight);
-      }
-
-      // Draw degraded (yellow)
-      if (degradedHeight > 0) {
-        currentY -= degradedHeight;
-        ctx.fillStyle = colorDegraded;
-        ctx.fillRect(x, currentY, roundedBarWidth, degradedHeight);
-      }
-
-      // Draw up (green) at top - fill remaining height
-      if (upHeight > 0) {
-        ctx.fillStyle = colorUp;
-        ctx.fillRect(x, yOffset, roundedBarWidth, upHeight);
+        if (maintenanceHeight > 0) {
+          currentY -= maintenanceHeight;
+          ctx.fillStyle = colorMaintenance;
+          ctx.fillRect(x, currentY, roundedBarWidth, maintenanceHeight);
+        }
+        if (downHeight > 0) {
+          currentY -= downHeight;
+          ctx.fillStyle = colorDown;
+          ctx.fillRect(x, currentY, roundedBarWidth, downHeight);
+        }
+        if (degradedHeight > 0) {
+          currentY -= degradedHeight;
+          ctx.fillStyle = colorDegraded;
+          ctx.fillRect(x, currentY, roundedBarWidth, degradedHeight);
+        }
+        if (upHeight > 0) {
+          ctx.fillStyle = colorUp;
+          ctx.fillRect(x, yOffset, roundedBarWidth, upHeight);
+        }
       }
 
       ctx.restore();
