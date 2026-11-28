@@ -15,8 +15,15 @@ type Operation = { requestBody: { content: { "application/json": { schema: Schem
 const paths = spec.paths as unknown as Record<string, Record<string, Operation>>;
 const schemas = spec.components.schemas as unknown as Record<string, Schema>;
 
-const resolveRef = (schema: Schema): Schema =>
-  schema.$ref ? resolveRef(schemas[schema.$ref.split("/").pop()!]) : schema;
+const resolveRef = (schema: Schema, refs = new Set<string>()): Schema => {
+  if (!schema.$ref) return schema;
+  if (refs.has(schema.$ref)) throw new Error(`Circular schema reference: ${schema.$ref}`);
+  refs.add(schema.$ref);
+  const name = schema.$ref.split("/").pop()!;
+  const referenced = schemas[name];
+  if (!referenced) throw new Error(`Unknown schema reference: ${schema.$ref}`);
+  return resolveRef(referenced, refs);
+};
 
 const typesOf = (schema: Schema): string[] => {
   const s = resolveRef(schema);
@@ -78,6 +85,19 @@ export async function readRequestBody<T>(request: Request, operation: string): P
   } catch {
     return json({ error: { code: "BAD_REQUEST", message: "Invalid JSON body" } }, { status: 400 });
   }
-  const message = findBodyError(schema, body);
+  let message: string | undefined;
+  try {
+    message = findBodyError(schema, body);
+  } catch (error) {
+    return json(
+      {
+        error: {
+          code: "INTERNAL_SERVER_ERROR",
+          message: error instanceof Error ? error.message : "Invalid request schema",
+        },
+      },
+      { status: 500 },
+    );
+  }
   return message ? json({ error: { code: "BAD_REQUEST", message } }, { status: 400 }) : (body as T);
 }

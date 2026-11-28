@@ -42,6 +42,21 @@ describe("findBodyError", () => {
   ] as [Schema, unknown][])("accepts %j with %j", (schema, value) => {
     expect(findBodyError(schema, value)).toBeUndefined();
   });
+
+  it("rejects circular schema references without overflowing", () => {
+    const schemas = spec.components.schemas as unknown as Record<string, Schema>;
+    schemas.CircularA = { $ref: "#/components/schemas/CircularB" };
+    schemas.CircularB = { $ref: "#/components/schemas/CircularA" };
+
+    try {
+      expect(() => findBodyError({ $ref: "#/components/schemas/CircularA" }, {})).toThrow(
+        "Circular schema reference: #/components/schemas/CircularA",
+      );
+    } finally {
+      delete schemas.CircularA;
+      delete schemas.CircularB;
+    }
+  });
 });
 
 describe("readRequestBody", () => {
